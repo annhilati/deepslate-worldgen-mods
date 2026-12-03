@@ -14,6 +14,10 @@
       "types": "./dist/compat/index.d.ts",
       "default": "./dist/compat/index.js"
     },
+    "./patches": {
+      "types": "./dist/patches/index.d.ts",
+      "default": "./dist/patches/index.js"
+    },
     "./types": {
       "types": "./dist/types.d.ts",
       "default": "./dist/types.js"
@@ -49,7 +53,7 @@
     "build": "tsc",
     "watch": "tsc --watch",
     "prepack": "npm run build",
-    "test": "node --test dist/test/compat.test.js"
+    "test": "node --test dist/test"
   },
   "peerDependencies": {
     "deepslate": ">=0.23.6"
