@@ -1,4 +1,4 @@
-import { DensityFunction, Holder, Identifier, Registry } from 'deepslate';
+import { DensityFunction, Holder, Identifier, LegacyRandom, Registry } from 'deepslate';
 import FastNoiseLite from 'fastnoise-lite';
 import { Interval, CompatDensityFunction, parseInput, parseLeft, parseRight } from '../../compat/index.js';
 import type { InputParser } from '../../types.js';
@@ -420,6 +420,386 @@ export class LithostitchedFastNoise extends CompatDensityFunction {
             obj.shift_x ? parser(obj.shift_x) : new DensityFunction.Constant(0),
             obj.shift_y ? parser(obj.shift_y) : new DensityFunction.Constant(0),
             obj.shift_z ? parser(obj.shift_z) : new DensityFunction.Constant(0)
+        );
+    }
+}
+
+//======// 12. Atan2 //===========================================================================//
+
+export class LithostitchedAtan2 extends CompatDensityFunction {
+    constructor(
+        readonly left: DensityFunction,
+        readonly right: DensityFunction
+    ) {
+        super();
+    }
+
+    compute(context: DensityFunction.Context): number {
+        return Math.atan2(this.left.compute(context), this.right.compute(context));
+    }
+
+    range(): Interval {
+        return Interval.of(-Math.PI, Math.PI);
+    }
+
+    mapChildren(visitor: DensityFunction.Visitor): DensityFunction {
+        return new LithostitchedAtan2(visitor.apply(this.left), visitor.apply(this.right));
+    }
+
+    static fromJson(obj: any, parser: InputParser = DensityFunction.fromJson): LithostitchedAtan2 {
+        return new LithostitchedAtan2(parser(parseLeft(obj)), parser(parseRight(obj)));
+    }
+}
+
+//======// 13. Remainder //=======================================================================//
+
+export class LithostitchedRemainder extends CompatDensityFunction {
+    constructor(
+        readonly left: DensityFunction,
+        readonly right: DensityFunction
+    ) {
+        super();
+    }
+
+    compute(context: DensityFunction.Context): number {
+        return this.left.compute(context) % this.right.compute(context);
+    }
+
+    range(): Interval {
+        const rightMax = (this.right as any).range
+            ? (this.right as any).range().max
+            : (this.right as any).maxValue();
+        return Interval.of(0, rightMax);
+    }
+
+    mapChildren(visitor: DensityFunction.Visitor): DensityFunction {
+        return new LithostitchedRemainder(visitor.apply(this.left), visitor.apply(this.right));
+    }
+
+    static fromJson(obj: any, parser: InputParser = DensityFunction.fromJson): LithostitchedRemainder {
+        return new LithostitchedRemainder(parser(parseLeft(obj)), parser(parseRight(obj)));
+    }
+}
+
+//======// 14. Anchored //========================================================================//
+
+export type LithostitchedAnchor = 'absolute' | 'relative' | 'random_salted';
+
+export class LithostitchedAnchored extends CompatDensityFunction {
+    constructor(
+        readonly anchor: LithostitchedAnchor,
+        readonly sampleOnce: boolean,
+        readonly input: DensityFunction
+    ) {
+        super();
+    }
+
+    compute(context: DensityFunction.Context): number {
+        // In standard worldgen sampling without structure-placement ContextMap anchor keys,
+        // AnchoredFunction falls back directly to sampling the input at (blockX, blockY, blockZ).
+        return this.input.compute(context);
+    }
+
+    range(): Interval {
+        return (this.input as any).range
+            ? (this.input as any).range()
+            : Interval.of((this.input as any).minValue(), (this.input as any).maxValue());
+    }
+
+    mapChildren(visitor: DensityFunction.Visitor): DensityFunction {
+        return new LithostitchedAnchored(this.anchor, this.sampleOnce, visitor.apply(this.input));
+    }
+
+    static fromJson(obj: any, parser: InputParser = DensityFunction.fromJson): LithostitchedAnchored {
+        return new LithostitchedAnchored(
+            (obj.anchor ?? 'absolute') as LithostitchedAnchor,
+            Boolean(obj.sample_once ?? false),
+            parser(parseInput(obj))
+        );
+    }
+}
+
+//======// 15. Cellular //========================================================================//
+
+export type LithostitchedDistanceMetric = 'euclidean' | 'euclidean_squared' | 'manhattan' | 'chebyshev';
+export type LithostitchedCellularReturnType =
+    | 'cell_value'
+    | 'distance_1'
+    | 'distance_2'
+    | 'distance_2_add'
+    | 'distance_2_sub'
+    | 'distance_2_mul'
+    | 'distance_2_div';
+
+export interface LithostitchedCellCondition {
+    function: DensityFunction;
+    min: number;
+    max: number;
+    fallbackValue: number;
+}
+
+function computeCellularDistance(metric: LithostitchedDistanceMetric, dx: number, dy: number, dz: number): number {
+    switch (metric) {
+        case 'euclidean':
+            return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        case 'euclidean_squared':
+            return dx * dx + dy * dy + dz * dz;
+        case 'manhattan':
+            return Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+        case 'chebyshev':
+            return Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz));
+    }
+}
+
+function nextIntBetweenZeroAnd(random: LegacyRandom, maxInclusive: number): number {
+    if (maxInclusive <= 0) return 0;
+    return random.nextInt(maxInclusive + 1);
+}
+
+function parseFloatRange(raw: any): [number, number] {
+    if (typeof raw === 'number') {
+        return [raw, raw];
+    }
+    if (Array.isArray(raw)) {
+        return [Number(raw[0] ?? -Infinity), Number(raw[1] ?? Infinity)];
+    }
+    if (raw && typeof raw === 'object') {
+        return [
+            raw.min_inclusive !== undefined ? Number(raw.min_inclusive) : -Infinity,
+            raw.max_inclusive !== undefined ? Number(raw.max_inclusive) : Infinity,
+        ];
+    }
+    return [-Infinity, Infinity];
+}
+
+export class LithostitchedCellular extends CompatDensityFunction {
+    readonly is2d: boolean;
+
+    constructor(
+        readonly condition: LithostitchedCellCondition | undefined,
+        readonly horizontal: number,
+        readonly vertical: number,
+        readonly metric: LithostitchedDistanceMetric,
+        readonly jitter: number,
+        readonly returnType: LithostitchedCellularReturnType,
+        readonly salt: number,
+        readonly worldSeed: bigint = 0n
+    ) {
+        super();
+        this.is2d = vertical === 0;
+    }
+
+    compute(context: DensityFunction.Context): number {
+        const blockX = Math.floor(context.x);
+        const blockY = Math.floor(context.y);
+        const blockZ = Math.floor(context.z);
+
+        const spacedGridX = Math.floor(blockX / this.horizontal);
+        const spacedGridZ = Math.floor(blockZ / this.horizontal);
+
+        let pos1X = 0;
+        let pos1Y = 0;
+        let pos1Z = 0;
+        let distance1 = Number.MAX_VALUE;
+
+        let pos2X = 0;
+        let pos2Y = 0;
+        let pos2Z = 0;
+        let distance2 = Number.MAX_VALUE;
+
+        let nearestCellValue = Number.MAX_VALUE;
+
+        const maxJitterH = Math.trunc(this.horizontal * this.jitter);
+        const random = new LegacyRandom(0n);
+
+        if (this.is2d) {
+            for (let xo = -1; xo <= 1; xo++) {
+                const gx = spacedGridX + xo;
+                for (let zo = -1; zo <= 1; zo++) {
+                    const gz = spacedGridZ + zo;
+                    const seed =
+                        BigInt(gx) * 341873128712n +
+                        BigInt(gz) * 132897987541n +
+                        this.worldSeed +
+                        BigInt(this.salt);
+                    random.setSeed(seed);
+
+                    const targetX = gx * this.horizontal + nextIntBetweenZeroAnd(random, maxJitterH);
+                    const targetZ = gz * this.horizontal + nextIntBetweenZeroAnd(random, maxJitterH);
+                    const cellValue = random.nextFloat();
+
+                    const distance = computeCellularDistance(this.metric, targetX - blockX, 0, targetZ - blockZ);
+                    if (distance < distance2) {
+                        if (distance < distance1) {
+                            distance2 = distance1;
+                            pos2X = pos1X;
+                            pos2Z = pos1Z;
+
+                            distance1 = distance;
+                            pos1X = targetX;
+                            pos1Z = targetZ;
+
+                            nearestCellValue = cellValue;
+                        } else {
+                            distance2 = distance;
+                            pos2X = targetX;
+                            pos2Z = targetZ;
+                        }
+                    }
+                }
+            }
+        } else {
+            const spacedGridY = Math.floor(blockY / this.vertical);
+            const maxJitterV = Math.trunc(this.vertical * this.jitter);
+
+            for (let xo = -1; xo <= 1; xo++) {
+                const gx = spacedGridX + xo;
+                for (let yo = -1; yo <= 1; yo++) {
+                    const gy = spacedGridY + yo;
+                    for (let zo = -1; zo <= 1; zo++) {
+                        const gz = spacedGridZ + zo;
+                        const seed =
+                            BigInt(gx) * 341873128712n +
+                            BigInt(gy) * 297845856431n +
+                            BigInt(gz) * 132897987541n +
+                            this.worldSeed +
+                            BigInt(this.salt);
+                        random.setSeed(seed);
+
+                        const targetX = gx * this.horizontal + nextIntBetweenZeroAnd(random, maxJitterH);
+                        const targetY = gy * this.vertical + nextIntBetweenZeroAnd(random, maxJitterV);
+                        const targetZ = gz * this.horizontal + nextIntBetweenZeroAnd(random, maxJitterH);
+                        const cellValue = random.nextFloat();
+
+                        const distance = computeCellularDistance(
+                            this.metric,
+                            targetX - blockX,
+                            targetY - blockY,
+                            targetZ - blockZ
+                        );
+                        if (distance < distance2) {
+                            if (distance < distance1) {
+                                distance2 = distance1;
+                                pos2X = pos1X;
+                                pos2Y = pos1Y;
+                                pos2Z = pos1Z;
+
+                                distance1 = distance;
+                                pos1X = targetX;
+                                pos1Y = targetY;
+                                pos1Z = targetZ;
+
+                                nearestCellValue = cellValue;
+                            } else {
+                                distance2 = distance;
+                                pos2X = targetX;
+                                pos2Y = targetY;
+                                pos2Z = targetZ;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let returnValue: number;
+        switch (this.returnType) {
+            case 'cell_value':
+                returnValue = nearestCellValue;
+                break;
+            case 'distance_1':
+                returnValue = distance1;
+                break;
+            case 'distance_2':
+                returnValue = distance2;
+                break;
+            case 'distance_2_add':
+                returnValue = (distance2 + distance1) * 0.5;
+                break;
+            case 'distance_2_sub':
+                returnValue = distance2 - distance1;
+                break;
+            case 'distance_2_mul':
+                returnValue = distance2 * distance1 * 0.5;
+                break;
+            case 'distance_2_div':
+                returnValue = distance1 / distance2;
+                break;
+        }
+
+        if (this.condition && this.returnType !== 'cell_value') {
+            const cond = this.condition;
+            if (this.returnType !== 'distance_2') {
+                const v1 = cond.function.compute({ x: pos1X, y: pos1Y, z: pos1Z });
+                if (v1 < cond.min || v1 > cond.max) {
+                    returnValue = cond.fallbackValue;
+                }
+            }
+            if (this.returnType !== 'distance_1') {
+                const v2 = cond.function.compute({ x: pos2X, y: pos2Y, z: pos2Z });
+                if (v2 < cond.min || v2 > cond.max) {
+                    returnValue = cond.fallbackValue;
+                }
+            }
+        }
+
+        return returnValue;
+    }
+
+    range(): Interval {
+        const base =
+            this.returnType === 'cell_value' || this.returnType === 'distance_2_div'
+                ? Interval.of(0, 1)
+                : Interval.of(0, Infinity);
+        if (this.condition) {
+            return Interval.encapsulating(base, Interval.ofExact(this.condition.fallbackValue));
+        }
+        return base;
+    }
+
+    mapChildren(visitor: DensityFunction.Visitor): DensityFunction {
+        if (!this.condition) {
+            return this;
+        }
+        return new LithostitchedCellular(
+            {
+                ...this.condition,
+                function: visitor.apply(this.condition.function),
+            },
+            this.horizontal,
+            this.vertical,
+            this.metric,
+            this.jitter,
+            this.returnType,
+            this.salt,
+            this.worldSeed
+        );
+    }
+
+    static fromJson(obj: any, parser: InputParser = DensityFunction.fromJson): LithostitchedCellular {
+        const rawGrid = obj.grid_dimensions;
+        const horizontal = typeof rawGrid === 'number' ? rawGrid : Number(rawGrid?.horizontal ?? 1);
+        const vertical = typeof rawGrid === 'number' ? rawGrid : Number(rawGrid?.vertical ?? 0);
+
+        let condition: LithostitchedCellCondition | undefined;
+        if (obj.condition && typeof obj.condition === 'object') {
+            const [min, max] = parseFloatRange(obj.condition.range);
+            condition = {
+                function: parser(obj.condition.function),
+                min,
+                max,
+                fallbackValue: Number(obj.condition.fallback_value ?? 0),
+            };
+        }
+
+        return new LithostitchedCellular(
+            condition,
+            horizontal,
+            vertical,
+            (obj.metric ?? 'euclidean') as LithostitchedDistanceMetric,
+            Number(obj.jitter ?? 1),
+            (obj.return_type ?? 'distance_1') as LithostitchedCellularReturnType,
+            Number(obj.salt ?? 0)
         );
     }
 }

@@ -113,4 +113,57 @@ export declare class LithostitchedFastNoise extends CompatDensityFunction {
     mapChildren(visitor: DensityFunction.Visitor): DensityFunction;
     static fromJson(obj: any, parser?: InputParser): LithostitchedFastNoise;
 }
+export declare class LithostitchedAtan2 extends CompatDensityFunction {
+    readonly left: DensityFunction;
+    readonly right: DensityFunction;
+    constructor(left: DensityFunction, right: DensityFunction);
+    compute(context: DensityFunction.Context): number;
+    range(): Interval;
+    mapChildren(visitor: DensityFunction.Visitor): DensityFunction;
+    static fromJson(obj: any, parser?: InputParser): LithostitchedAtan2;
+}
+export declare class LithostitchedRemainder extends CompatDensityFunction {
+    readonly left: DensityFunction;
+    readonly right: DensityFunction;
+    constructor(left: DensityFunction, right: DensityFunction);
+    compute(context: DensityFunction.Context): number;
+    range(): Interval;
+    mapChildren(visitor: DensityFunction.Visitor): DensityFunction;
+    static fromJson(obj: any, parser?: InputParser): LithostitchedRemainder;
+}
+export type LithostitchedAnchor = 'absolute' | 'relative' | 'random_salted';
+export declare class LithostitchedAnchored extends CompatDensityFunction {
+    readonly anchor: LithostitchedAnchor;
+    readonly sampleOnce: boolean;
+    readonly input: DensityFunction;
+    constructor(anchor: LithostitchedAnchor, sampleOnce: boolean, input: DensityFunction);
+    compute(context: DensityFunction.Context): number;
+    range(): Interval;
+    mapChildren(visitor: DensityFunction.Visitor): DensityFunction;
+    static fromJson(obj: any, parser?: InputParser): LithostitchedAnchored;
+}
+export type LithostitchedDistanceMetric = 'euclidean' | 'euclidean_squared' | 'manhattan' | 'chebyshev';
+export type LithostitchedCellularReturnType = 'cell_value' | 'distance_1' | 'distance_2' | 'distance_2_add' | 'distance_2_sub' | 'distance_2_mul' | 'distance_2_div';
+export interface LithostitchedCellCondition {
+    function: DensityFunction;
+    min: number;
+    max: number;
+    fallbackValue: number;
+}
+export declare class LithostitchedCellular extends CompatDensityFunction {
+    readonly condition: LithostitchedCellCondition | undefined;
+    readonly horizontal: number;
+    readonly vertical: number;
+    readonly metric: LithostitchedDistanceMetric;
+    readonly jitter: number;
+    readonly returnType: LithostitchedCellularReturnType;
+    readonly salt: number;
+    readonly worldSeed: bigint;
+    readonly is2d: boolean;
+    constructor(condition: LithostitchedCellCondition | undefined, horizontal: number, vertical: number, metric: LithostitchedDistanceMetric, jitter: number, returnType: LithostitchedCellularReturnType, salt: number, worldSeed?: bigint);
+    compute(context: DensityFunction.Context): number;
+    range(): Interval;
+    mapChildren(visitor: DensityFunction.Visitor): DensityFunction;
+    static fromJson(obj: any, parser?: InputParser): LithostitchedCellular;
+}
 //# sourceMappingURL=lib.d.ts.map

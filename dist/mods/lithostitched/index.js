@@ -1,5 +1,5 @@
 import { registerFunctions } from '../../types.js';
-import { LithostitchedSqrt, LithostitchedAxis, LithostitchedCeil, LithostitchedCos, LithostitchedFastNoise, LithostitchedFloor, LithostitchedMarker, LithostitchedMix, LithostitchedSelect, LithostitchedShift, LithostitchedSin, ensureFastNoiseRegistry } from './lib.js';
+import { LithostitchedSqrt, LithostitchedAnchored, LithostitchedAtan2, LithostitchedAxis, LithostitchedCeil, LithostitchedCellular, LithostitchedCos, LithostitchedFastNoise, LithostitchedFloor, LithostitchedMarker, LithostitchedMix, LithostitchedRemainder, LithostitchedSelect, LithostitchedShift, LithostitchedSin, ensureFastNoiseRegistry } from './lib.js';
 export const DENSITY_FUNCTIONS = {
     'lithostitched:sqrt': LithostitchedSqrt.fromJson,
     'lithostitched:axis': LithostitchedAxis.fromJson,
@@ -13,6 +13,10 @@ export const DENSITY_FUNCTIONS = {
     'lithostitched:original_marker': LithostitchedMarker.fromJson,
     'lithostitched:wrapped_marker': LithostitchedMarker.fromJson,
     'lithostitched:fast_noise': LithostitchedFastNoise.fromJson,
+    'lithostitched:atan2': LithostitchedAtan2.fromJson,
+    'lithostitched:remainder': LithostitchedRemainder.fromJson,
+    'lithostitched:anchored': LithostitchedAnchored.fromJson,
+    'lithostitched:cellular': LithostitchedCellular.fromJson,
 };
 export function registerLithostitched(registry) {
     ensureFastNoiseRegistry();

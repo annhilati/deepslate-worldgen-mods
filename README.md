@@ -22,7 +22,7 @@ The "newest" or latest compatible version should always be used, which are the v
 #### Worldgen Libraries
 
 - **[More Density Functions](https://github.com/klinbee/More-Density-Functions)** 2.3.0 (@klinbee)
-- **[Lithostitched](https://github.com/Apollounknowndev/lithostitched)** 2.0.6 (@Apollounknowndev)
+- **[Lithostitched](https://github.com/Apollounknowndev/lithostitched)** 2.0.8 (@Apollounknowndev)
 - **[ikbLib](https://github.com/ikkyblob/ikbLib)** 1.0.0 (@ikkyblob)
 - **[En-sityFunctions](https://github.com/MikeStorm03/En-sityFunctions)** 1.1.0 (MikeStorm03) 
 
@@ -60,7 +60,7 @@ The "newest" or latest compatible version should always be used, which are the v
 ---
 
 ## Declaration of AI-use
-<h3>Almost all implementations in this repository were created by generative AI in an agentic process.</h3>
+<h3>Almost all implementations in this project were created by generative AI in an agentic process.</h3>
 <h6>Although I am a strong advocate of reserving certain processes in programming for humans.</h6>
 
 Here is why I think that is okay:
